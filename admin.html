@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+    <!-- FIXED CSP FOR FIREBASE + FIRESTORE -->
+    <meta http-equiv="Content-Security-Policy" content="
+        default-src 'self' https: data: blob:;
+        script-src 'self' https://cdn.tailwindcss.com https://www.gstatic.com https://apis.google.com https://cdnjs.cloudflare.com 'unsafe-inline' 'unsafe-eval';
+        style-src 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com 'unsafe-inline';
+        font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com;
+        img-src 'self' data: blob:;
+        connect-src 'self'
+            https://firestore.googleapis.com
+            https://identitytoolkit.googleapis.com
+            https://securetoken.googleapis.com
+            https://*.googleapis.com
+            https://*.gstatic.com;
+    ">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QUAG | Admin Panel</title>
+    
+    <link rel="icon" href="logo.png" type="image/png">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-dark: #0f1012;
+            --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --text-main: #ffffff;
+            --u-yellow: #f1c40f;
+            --a-red: #e74c3c;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 50px 20px;
+        }
+
+        .container { width: 100%; max-width: 600px; }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+            margin-bottom: 20px;
+        }
+
+        h1 { font-size: 2rem; font-weight: 800; margin-bottom: 5px; color: var(--u-yellow); }
+        .subtitle { color: #888; margin-bottom: 30px; }
+
+        .code-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px;
+            margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .code-text { font-family: monospace; font-size: 1.1rem; font-weight: 600; }
+        
+        .btn-icon {
+            background: none; border: none; color: #666; cursor: pointer; transition: 0.3s;
+        }
+        .btn-icon:hover { color: var(--a-red); }
+
+        .inp-field {
+            width: 100%; background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 12px; border-radius: 8px; color: white;
+            outline: none; margin-bottom: 10px;
+        }
+        .inp-field:focus { border-color: var(--u-yellow); }
+
+        .btn-action {
+            width: 100%; padding: 12px; border-radius: 8px; font-weight: 700;
+            background: var(--u-yellow); color: black; border: none; cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn-action:hover { opacity: 0.9; transform: translateY(-2px); }
+
+        .btn-back {
+            display: inline-flex; align-items: center; gap: 8px;
+            color: #888; text-decoration: none; font-size: 0.9rem;
+            margin-bottom: 20px; transition: 0.3s;
+        }
+        .btn-back:hover { color: white; }
+    </style>
+
+</head>
+<body>
+
+    <div class="container">
+        <a href="index.html" class="btn-back"><i class="fa-solid fa-arrow-left"></i> Back to Main Site</a>
+        
+        <div class="glass-panel">
+            <h1>Admin Panel</h1>
+            <p class="subtitle">Manage Access Codes for QUAG Guest Access</p>
+
+            <div id="add-section">
+                <input type="text" id="new-code" class="inp-field" placeholder="Enter new access code (e.g. VISITOR_PASS)">
+                <button id="create-btn" class="btn-action">Create Code</button>
+            </div>
+        </div>
+
+        <div class="glass-panel">
+            <h3 class="text-xl font-bold mb-4">Active Codes</h3>
+            <div id="code-list">
+                <p class="text-gray-500 text-center">Loading codes...</p>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { db, collection, addDoc, getDocs, deleteDoc, doc } from './firebase.js';
+
+        const session = JSON.parse(localStorage.getItem("quag_session"));
+        if (!session || !session.isAdmin) {
+            // window.location.href = "index.html";
+        }
+
+        const list = document.getElementById('code-list');
+        const createBtn = document.getElementById('create-btn');
+        const input = document.getElementById('new-code');
+
+        async function renderCodes() {
+            try {
+                const querySnapshot = await getDocs(collection(db, "accessCodes"));
+                list.innerHTML = '';
+                
+                if (querySnapshot.empty) {
+                    list.innerHTML = '<p class="text-center text-gray-500 py-4">No active codes found.</p>';
+                    return;
+                }
+
+                querySnapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    const div = document.createElement('div');
+                    div.className = 'code-item';
+                    div.innerHTML = `
+                        <span class="code-text">${data.code}</span>
+                        <button class="btn-icon delete-btn" data-id="${docSnap.id}">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    `;
+                    list.appendChild(div);
+                });
+
+                document.querySelectorAll('.delete-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        deleteCode(e.currentTarget.getAttribute('data-id'));
+                    });
+                });
+
+            } catch (error) {
+                console.error("Error loading codes:", error);
+            }
+        }
+
+        createBtn.addEventListener('click', async () => {
+            const newCode = input.value.trim();
+            if (!newCode) return;
+
+            const originalText = createBtn.innerText;
+            createBtn.innerText = "Saving...";
+            
+            try {
+                await addDoc(collection(db, "accessCodes"), {
+                    code: newCode,
+                    createdAt: new Date().toISOString()
+                });
+                
+                input.value = '';
+                await renderCodes();
+                alert("Code added successfully!");
+            } catch (error) {
+                console.error("Error adding code:", error);
+                alert("Could not save code.");
+            } finally {
+                createBtn.innerText = originalText;
+            }
+        });
+
+        async function deleteCode(docId) {
+            if(!confirm("Are you sure?")) return;
+            try {
+                await deleteDoc(doc(db, "accessCodes", docId));
+                await renderCodes();
+            } catch (error) {
+                console.error("Error deleting code:", error);
+            }
+        }
+
+        renderCodes();
+    </script>
+
+</body>
+</html>
